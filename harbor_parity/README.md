@@ -1,0 +1,177 @@
+# RoboEscape on Harbor
+
+## Overview
+
+Opening the final door alone is not enough to complete a RoboEscape task successfully. The robot must exit the facility in its entirety and use its arm to press the confirmation button outside. This adapter converts the [100 released RoboEscape levels](https://huggingface.co/FudanCVL/RoboEscape/tree/09e972677244e83b437f7c4c903a3b011c831b60/levels) into Harbor tasks on a one-to-one basis, preserving the original English robot instructions, the ordering of camera views, the action budget for each level and the physics-based goal check.
+
+| Split | Levels | Purpose |
+|---|---:|---|
+| `full` | 100 | All 20 levels in each of Basic, Easy, Medium, Hard and Pro |
+| `parity` | 5 | A fixed subset of Basic for a paired comparison of the two harnesses |
+
+The five levels used for comparison are a subset of `full`, rather than additional tasks. All released levels are included exactly once in the full split. The physical reference controller successfully completed all 100 tasks, while the model comparison was conducted on five unique levels.
+
+## What is RoboEscape?
+
+[RoboEscape](https://fudancvl.github.io/robotics/roboescape/) benchmarks agents controlling a Panda arm mounted on an Omron mobile base in NVIDIA Isaac Sim. Visual observations come from two scene cameras and one wrist camera. Using these observations, the agent must determine the appropriate course of action, navigate with the mobile base and manipulate objects. For instance, a key may need to be carried in the robot's basket for later use in a different room.
+
+Changes in the physical environment are recorded by the [upstream implementation](https://github.com/FudanCVL/RoboEscape/tree/3dd809206a3cfd6d7e3f17fd32c1028b47d52246). Escape success is determined by the simulator, while progress is estimated separately by a planner based on the final state. Neither relies on a language-model judge.
+
+## Adapter Features
+
+- **Stable inputs.** Each YAML file is validated by the generator against the SHA-256 digest stored in [levels.json](src/roboescape/levels.json). For example, the upstream level `gen-602-0000` maps to `fudancvl/roboescape-gen-602-0000`. The task instruction permits up to 380 robot calls, with the final `finish` included in that budget.
+- **Same observation and action interface.** Observations consist of three RGB views arranged in left, right and wrist order. The robot exposes six tools: `observe`, `base`, `arm`, `gripper`, `wait` and `finish`. An isolated offline shell is also made available by the controller for image analysis. The shell receives observations but cannot access simulator files, model credentials or the verifier.
+- **Paired agent.** The two harnesses share `roboescape-responses@0.1.0`, which calls `gpt-6.2-sol` through the Responses API with medium reasoning effort, a maximum of 4,096 output tokens per response and a single tool call at a time. When a response reports an input token count above 60,000, the controller keeps the 12 most recent complete tool exchanges. Robot requests and shell calls are tracked separately. Because rejected requests are included in the controller's count, that count may exceed the number of actions accepted by the simulator.
+- **Independent grading.** Grading starts by checking the level hash and the verdict returned by the simulator. The verifier stores the binary escape reward in `/logs/verifier/reward.txt` and supplementary metrics in `/logs/verifier/metrics.json`. A verification error is raised if the verdict is missing, conflicting or inconsistent. Completed attempts in which the robot does not escape are assigned a reward of zero.
+- **Reference solution.** The privileged planner and reference controller operate the robot through its actuators and are not involved in model evaluation runs. The reference check reports only whether the robot escaped.
+
+## Generated Task Structure
+
+```text
+datasets/roboescape/
+└── roboescape-gen-602-0000/
+    ├── task.toml
+    ├── instruction.md
+    ├── environment/
+    │   ├── Dockerfile
+    │   ├── docker-compose.yaml
+    │   └── level/gen-602-0000.yaml
+    ├── solution/solve.sh
+    └── tests/
+        ├── test.sh
+        └── score.py
+```
+
+For every level, the generator renders a separate instance of [task-template](src/roboescape/task-template). A root-level `dataset.toml` is also required for the published dataset, but local generation is limited to the individual task directories.
+
+## Run Evaluation / Harness
+
+### Registry
+
+Once the Harbor team has published the dataset, the registry can be used to evaluate the reference solution across the full dataset or on an individual registered task. The proposed namespace is `fudancvl`. Before running the following commands, accept the Isaac Sim license and complete the installation described below.
+
+```bash
+harbor run -d fudancvl/roboescape -a oracle -n 1 --max-retries 0
+harbor run -t fudancvl/roboescape-gen-602-0000 -a oracle -n 1 --max-retries 0
+```
+
+### Local evaluation
+
+All local evaluation commands should be executed from `src/roboescape` in the adapters repository, after generating the dataset according to the next section. Running one Basic task is a useful way to check the installation before launching the full set of 100 simulations.
+
+```bash
+harbor run -p datasets/roboescape/roboescape-gen-602-0000 -a oracle -n 1 --max-retries 0
+harbor run -c run_roboescape.yaml
+```
+
+By default, the [job configuration](run_roboescape.yaml) runs the reference solution. Before aggregating rewards, check `reward_valid` and `exception_info` in each trial's `result.json`. A successful job process exit does not rule out errors during reference execution; any such errors still need to be investigated.
+
+## Usage: Create Task Directories
+
+```bash
+cd src/roboescape
+uv sync --locked
+uv run roboescape --output-dir datasets/roboescape
+```
+
+The five-task comparison subset can be generated separately by specifying `--split parity` and a different output directory. This is handled by the reproduction script later in this README. For offline generation, set `--data-dir` to the release directory that contains `levels/`.
+
+```bash
+uv run roboescape --data-dir /path/to/RoboEscape/data \
+  --task-ids gen-602-0000 gen-632-0000 --output-dir datasets/two-level-check
+```
+
+The `--output-dir` argument must be supplied, whereas `--split` defaults to `full`. Tasks can be specified through `--task-ids` using upstream IDs, local directory names or namespaced task names. The `--limit N` option selects the first N records from the selection. Only pass `--overwrite` when replacement of generated files is intended. Generation is halted if an input digest has changed.
+
+## Comparison with Original Benchmark (Parity)
+
+Following a separate pilot, each harness evaluated the same five levels in two rounds. Of the ten scored attempts per side, nine resulted in escape under the original harness, compared with seven under Harbor. This gap of 20 percentage points should be taken into account given the small size of the comparison.
+
+| Agent | Model | Metric | Runs per side | Levels per run | Original, mean ± SEM | Harbor, mean ± SEM |
+|---|---|---|---:|---:|---:|---:|
+| roboescape-responses@0.1.0 | gpt-6.2-sol | Escape rate | 2 | 5 | 90.00% ± 10.00% | 70.00% ± 10.00% |
+| roboescape-responses@0.1.0 | gpt-6.2-sol | Mean progress | 2 | 5 | 90.00% ± 10.00% | 70.00% ± 10.00% |
+
+To construct the subset, the UTF-8 release-relative paths of the Basic levels (e.g., `levels/basic/gen-602-0000.yaml`) are sorted in ascending order by their SHA-256 hashes, and the first five are selected. The outcomes of the paired attempts are listed below in **original / Harbor** order.
+
+| Level | Robot budget | Round 1 | Round 2 |
+|---|---:|---|---|
+| `gen-602-0000` | 380 | pass / pass | pass / pass |
+| `gen-631-0000` | 380 | pass / pass | pass / fail |
+| `gen-632-0000` | 480 | pass / pass | pass / pass |
+| `gen-608-0000` | 380 | pass / fail | pass / pass |
+| `gen-605-0000` | 380 | pass / fail | fail / pass |
+
+Across the two rounds, the original harness achieved mean scores of 100% and 80%, respectively, compared with 60% and 80% for Harbor. The observed ranges overlap only at their shared endpoint of 80%, which satisfies the [Harbor range criterion](https://github.com/harbor-index/adapters/blob/main/docs/adapters.mdx#matching-criterion). Of the four discordant pairs, three favored the original harness and one favored Harbor. The relative outcome for `gen-605-0000` was reversed in the second round. With only two runs per side, variability remains poorly characterized. The comparison neither establishes equivalence nor provides an estimate of performance on the remaining difficulty tiers.
+
+Each metric is averaged over the five tasks within a round. The reported value is the mean of the two round scores, with the standard error computed as their sample standard deviation divided by √2. [Upstream progress](https://github.com/FudanCVL/RoboEscape/blob/3dd809206a3cfd6d7e3f17fd32c1028b47d52246/scripts/analyze.py) assigns 1 to a solved task and 0 to an unreachable goal. In other cases, it represents the fraction of the initial shortest plan saved by the final state, clipped at zero. Both metric rows coincide here because all four failures in the formal runs had zero progress.
+
+### Reproduce the two arms
+
+Reproduction uses [the pinned source](https://github.com/FudanCVL/RoboEscape/tree/3dd809206a3cfd6d7e3f17fd32c1028b47d52246) together with [the pinned release](https://huggingface.co/FudanCVL/RoboEscape/tree/09e972677244e83b437f7c4c903a3b011c831b60). The generated Dockerfile checks out the specified source commit, while [reproduce.sh](reproduce.sh) builds the offline analysis image and prepares an identical set of five tasks for the two arms. To use locally available data, optionally set `ROBOESCAPE_DATA` to the absolute path of the offline data root before running preparation.
+
+```bash
+bash reproduce.sh prepare
+```
+
+The commands that follow **make paid API requests**. Provide `OPENAI_API_KEY` securely and exclusively on the controller host. The pilot and both evaluation arms should share a persistent SQLite database at the path specified by `ROBOESCAPE_LEDGER`, which defaults to `~/.roboescape-sol.sqlite3`. Only one controller should run at any given time.
+
+```bash
+bash reproduce.sh original pilot
+bash reproduce.sh harbor pilot
+bash reproduce.sh original r1
+bash reproduce.sh harbor r1
+bash reproduce.sh original r2
+bash reproduce.sh harbor r2
+```
+
+For the original arm, [native.py](src/roboescape/native.py) communicates with the upstream `roboescape.serve` process running in a fresh container and obtains the prompt and action budget from the upstream planner. The Harbor arm uses Harbor to load [agent.py](src/roboescape/agent.py) and execute each task's `tests/test.sh`. The two arms share [controller.py](src/roboescape/controller.py). Outputs are organized under `runs/<round>/<side>/`. For analysis, read the original `result.json` and each Harbor trial's `verifier/metrics.json`, including attempts that failed to escape. Restrict the formal analysis to the complete `r1` and `r2` groups. The round-level arrays are stored in [parity_experiment.json](parity_experiment.json).
+
+## Notes & Caveats
+
+- **Trace checks.** When applied to the same 30 completed traces, the two scorers returned identical escape and progress values, including for the 10 pilot attempts. Verification used the action sequence recorded for each individual trace. Independent live executions may nevertheless produce different trajectories. An additional check against 100 released Sol verdicts is not included in the comparison.
+- **One reference-controller change.** For the Easy level `gen-421-0173`, the upstream controller dropped the star twice during the final descent. [The level-specific solution](src/roboescape/solutions/gen-421-0173.sh) instead releases the aligned piece above the guide once its horizontal error is below 5 mm and its angular error is below 2°, allowing gravity to seat the piece. This modification leaves the original scene, physics and goal check intact. The affected level is not part of the model comparison subset, and the remaining 99 tasks retain the upstream controller. An unrelated early failure caused by missing DejaVu fonts was fixed by installing the required fonts.
+- **Runtime differences.** Experiments were performed on a Linux server equipped with an RTX 3090, using Isaac Sim 5.1.0, Python 3.11 inside the simulator and Harbor 0.28.0. Preinstalled dependencies and assets were mounted in read-only mode. An SSH relay connected the model controller to the server. In contrast, the provided reproduction code executes locally on the Docker host without this additional transport layer. A clean build of the standalone Dockerfile from an empty cache has not yet been validated. The paired evaluation also replaces the paper's vendor-specific harnesses with a shared Responses controller.
+- **Interruptions and cost.** The third round was interrupted after the original arm completed one attempt, so the entire round is excluded. Infrastructure interruptions were recorded separately. Estimated costs for the two scored rounds amount to USD 19.41, while the estimate based on all returned usage, including the pilot and interrupted work, is USD 34.09. No usage data was returned for five requests; a separate reserve of USD 25 was set aside for these calls and is not included in the usage estimate. The local ledger pauses execution when requests remain unsettled and applies an admission threshold of USD 85. It does not impose a spending cap on the provider side.
+
+## Installation / Prerequisites
+
+The host environment requires Linux, an RTX-capable NVIDIA GPU with a compatible driver, NVIDIA Container Toolkit, Vulkan, Docker with Compose, `uv` and Python 3.12 for the host tools. Per-task resource requests are one GPU, eight CPUs, 32 GiB of memory and 64 GiB of storage. Begin by running a single simulation at a time. Building the image for the first time downloads the pinned upstream source, Isaac Sim packages and external assets. Once running, the simulator has no Internet access.
+
+Consult the [Isaac Sim 5.1 installation and license requirements](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_python.html) before proceeding. Set `OMNI_KIT_ACCEPT_EULA=YES` in the launch environment only after accepting the relevant terms. For consistency with the experiment, install the corresponding Harbor version and ensure that its CLI is on your PATH.
+
+```bash
+uv tool install --python 3.12 'harbor==0.28.0'
+uv sync --locked
+uv run python -m unittest discover -s tests
+```
+
+No model API key is necessary for generating tasks or running the Oracle. To execute the paired agent, you also need non-root access to Docker, connectivity from the host to the Responses API and authorization to use the specified model.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| A task fails its checksum | Confirm the pinned release and that the data root contains `levels/`. Restore the original bytes before regenerating. |
+| Isaac Sim exits at startup | Check license acceptance, GPU visibility in Docker, Vulkan support, available memory and the simulator logs. |
+| Text rendering reports a missing resource | Confirm the DejaVu fonts are installed in the simulator container. |
+| A run has no valid reward | Inspect the trial exception and verifier log. Keep it separate from a scored zero. |
+| The controller stops with a pending reservation | Reconcile the outstanding request and provider usage before retrying. Keep the ledger and partial attempt for audit. |
+
+## Citation
+
+```bibtex
+@article{ying2026roboescape,
+  title = {RoboEscape: Generating Verifiable Escape Rooms for Long-Horizon Robot-Use Agents},
+  author = {Ying, Kaining and Lin, Lihong and Han, Haonan and Wu, Zhiquan and He, Junyan and Xin, Chen and Wan, Guanglu and Hu, Jie and Ding, Henghui},
+  journal = {arXiv preprint arXiv:2612.02012},
+  year = {2026},
+  url = {https://arxiv.org/abs/2612.02012}
+}
+```
+
+Refer to the [code and asset terms](https://github.com/FudanCVL/RoboEscape/blob/3dd809206a3cfd6d7e3f17fd32c1028b47d52246/README.md#license) and the [level release](https://huggingface.co/FudanCVL/RoboEscape) for licensing details. Apache-2.0 applies to the upstream code, and CC BY 4.0 applies to the released level data. The simulator and any third-party assets remain subject to their respective terms.
+
+## Authors & Contributions
+
+[Zongzheng Zhang](https://github.com/ZZongzheng0918) contributed the Harbor adapter and the paired evaluation, while the FudanCVL RoboEscape authors developed the environments, controller and evaluation tools. When reporting adapter-related issues in [Harbor Index adapters](https://github.com/harbor-index/adapters/issues), please include the relevant level ID, the Harbor version and a sanitized failure log.

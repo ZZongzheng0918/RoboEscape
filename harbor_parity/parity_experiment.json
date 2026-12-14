@@ -1,0 +1,46 @@
+[
+  {
+    "adapter_name": "roboescape",
+    "agent": "roboescape-responses@0.1.0",
+    "model": "gpt-6.2-sol",
+    "date": "2026-12-14",
+    "adapted_benchmark_size": 100,
+    "parity_benchmark_size": 5,
+    "number_of_runs": 2,
+    "metrics": [
+      {
+        "benchmark_name": "RoboEscape",
+        "metric": "Escape rate",
+        "original": "90.00% ± 10.00%",
+        "original_runs": [
+          100.0,
+          80.0
+        ],
+        "harbor": "70.00% ± 10.00%",
+        "harbor_runs": [
+          60.0,
+          80.0
+        ]
+      },
+      {
+        "benchmark_name": "RoboEscape",
+        "metric": "Mean progress",
+        "original": "90.00% ± 10.00%",
+        "original_runs": [
+          100.0,
+          80.0
+        ],
+        "harbor": "70.00% ± 10.00%",
+        "harbor_runs": [
+          60.0,
+          80.0
+        ]
+      }
+    ],
+    "notes": "Five Basic tasks selected by ascending SHA-256 of the release-relative YAML path. Both sides used the same host Responses controller and offline shell with three RGB views and upstream robot budgets. Protocol hashes and official action logs were cross-checked. Pilot and interrupted trials excluded. The subset does not estimate performance across all 100 levels.",
+    "original_parity_repo": null,
+    "adapter_pr": null,
+    "dataset_pr": null,
+    "parity_pr": null
+  }
+]

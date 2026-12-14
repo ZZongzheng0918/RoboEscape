@@ -120,3 +120,29 @@ released under CC BY 4.0. Third-party assets keep their own licenses:
   year    = {2026}
 }
 ```
+
+## Reproducing the Harbor comparison
+
+This fork adds [the comparison harness](harbor_parity/README.md) to upstream revision `3dd809206a3cfd6d7e3f17fd32c1028b47d52246`. The simulator, released levels and native scorer remain upstream code. The host controller uses the Responses API on both sides. It calls the native robot service directly for the original arm and uses Harbor 0.28.0 for the adapter arm.
+
+Use a non-root Linux Docker host with Compose, NVIDIA Container Toolkit, a compatible RTX GPU and `uv`. Review the [Isaac Sim terms](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_python.html) and set `OMNI_KIT_ACCEPT_EULA=YES` only after accepting them. From this checkout, prepare the fixed subset and the offline shell.
+
+```bash
+cd harbor_parity
+uv sync --locked
+bash reproduce.sh prepare
+```
+
+The commands below incur API charges. Configure `OPENAI_API_KEY` securely on the host and use a single persistent `ROBOESCAPE_LEDGER` for all runs. The script refuses to overwrite previous rounds. Run the pilot separately before the scored rounds.
+
+```bash
+bash reproduce.sh original pilot
+bash reproduce.sh harbor pilot
+for round in r1 r2
+do
+    bash reproduce.sh original "$round"
+    bash reproduce.sh harbor "$round"
+done
+```
+
+Inspect `runs/<round>/original/<level>/result.json` and `runs/<round>/harbor/<level>/*/verifier/metrics.json`. Aggregate both metrics over five tasks per round, and compute the mean and sample SEM across the two rounds. The pilot and any incomplete extra round are excluded. The recorded experiment used a separate host relay and preinstalled simulator dependencies. The packaged launcher is a single-host reproduction path.
