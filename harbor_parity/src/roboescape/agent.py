@@ -6,20 +6,32 @@ import asyncio
 import json
 import os
 import re
+import shlex
 from pathlib import Path
 
 from harbor.agents.base import BaseAgent
 
+from .adapter import SHELL_GUIDE
 from .budget import MODEL, UNIT, cost
-from .controller import VERSION, drive
+from .controller import VERSION, drive, motor_task
 from .sandbox import LAUNCH, Shell, query
 
 RUN = "/run/roboescape/play"
 
 
 async def start_robot(execute, path):
+    if path is None:
+        await execute("robot start")
+        for _ in range(480):
+            status = json.loads(await execute("robot status"))
+            if status["phase"] == "ready":
+                return
+            if status["phase"] not in ("idle", "starting"):
+                raise RuntimeError("The task did not start a fresh episode")
+            await asyncio.sleep(3)
+        raise TimeoutError("Simulator startup")
     if not re.fullmatch(
-        r"(level|data/levels/(basic|easy|medium|hard|pro))/gen-\d+-\d+\.yaml", path
+        r"data/levels/(basic|easy|medium|hard|pro)/gen-\d+-\d+\.yaml", path
     ):
         raise ValueError("Invalid level")
     await execute(LAUNCH.format(path=path))
@@ -54,7 +66,14 @@ async def episode(execute, level_path, prompt, budget, trial, folder):
             motor_calls == budget and record["tool"] != "finish"
         ):
             raise ValueError("Exceeded robot budget")
-        future = asyncio.run_coroutine_threadsafe(execute(query(record)), loop)
+        command = (
+            query(record)
+            if level_path is not None
+            else shlex.join(
+                ["robot", "--raw", record["tool"], json.dumps(record["arguments"])]
+            )
+        )
+        future = asyncio.run_coroutine_threadsafe(execute(command), loop)
         reply = json.loads(future.result(timeout=260))
         if record["tool"] == "finish":
             if not reply.get("finished"):
@@ -69,6 +88,10 @@ async def episode(execute, level_path, prompt, budget, trial, folder):
 
     try:
         counts = await asyncio.to_thread(drive, trial, prompt, budget, dispatch, folder)
+        if level_path is None:
+            if json.loads(await execute("robot status"))["phase"] != "finished":
+                raise RuntimeError("The robot episode was not finalized")
+            return counts
         for _ in range(120):
             if (
                 await execute(
@@ -104,19 +127,19 @@ class Sol(BaseAgent):
                 raise RuntimeError("Robot service returned an error")
             return res.stdout or ""
 
-        level = (
-            await execute("cd /opt/roboescape && basename level/*.yaml .yaml")
-        ).strip()
-        records = json.loads(Path(__file__).with_name("levels.json").read_bytes())
-        record = next(r for r in records if r["id"] == level)
+        status = json.loads(await execute("robot status"))
+        # The paired harness supplies native tool schemas and its own isolated shell.
+        prompt = motor_task(status["budget"])
+        if instruction.rstrip() != (prompt + SHELL_GUIDE).rstrip():
+            raise ValueError("Unexpected task instruction")
         folder = Path(self.logs_dir)
         folder.mkdir(exist_ok=True, parents=True)
         robot, shell = await episode(
             execute,
-            "level/" + level + ".yaml",
-            instruction,
-            record["budget"],
-            self.session_id or level,
+            None,
+            prompt,
+            status["budget"],
+            self.session_id or folder.name,
             folder,
         )
         log = (folder / "trace.jsonl").read_text(encoding="utf8").splitlines()
@@ -128,7 +151,7 @@ class Sol(BaseAgent):
         context.n_output_tokens = sum(r["output_tokens"] for r in usage)
         context.cost_usd = sum(map(cost, usage)) / UNIT
         # The simulator counts actions only after argument validation.
-        actions = int(await execute("wc -l < " + RUN + "/actions.jsonl"))
+        actions = json.loads(await execute("robot status"))["tool_calls"]
         if not 0 < actions <= robot:
             raise ValueError("Inconsistent request and simulator counts")
         context.metadata = {

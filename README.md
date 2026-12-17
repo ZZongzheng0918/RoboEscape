@@ -123,6 +123,8 @@ released under CC BY 4.0. Third-party assets keep their own licenses:
 
 ## Reproducing the Harbor comparison
 
+This branch contains the revised robot CLI, verifier and [recovery instructions](harbor_parity/README.md#recover-an-interrupted-round). The archived GPU report and paired scores refer to the [earlier harness](https://github.com/ZZongzheng0918/RoboEscape/tree/5a90b9b26ae3d3a1977f8da676a9152cf2fe70d1/harbor_parity). See [adapter PR #104](https://github.com/harbor-index/adapters/pull/104) for the scope of the follow-up checks.
+
 This fork adds [the comparison harness](harbor_parity/README.md) to upstream revision `3dd809206a3cfd6d7e3f17fd32c1028b47d52246`. The simulator, released levels and native scorer remain upstream code. The host controller uses the Responses API on both sides. It calls the native robot service directly for the original arm and uses Harbor 0.28.0 for the adapter arm.
 
 Use a non-root Linux Docker host with Compose, NVIDIA Container Toolkit, a compatible RTX GPU and `uv`. Review the [Isaac Sim terms](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_python.html) and set `OMNI_KIT_ACCEPT_EULA=YES` only after accepting them. From this checkout, prepare the fixed subset and the offline shell.

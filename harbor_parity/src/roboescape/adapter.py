@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 ROOT = Path(__file__).parent
+SHELL_GUIDE = "\n" + (ROOT / "shell-guide.md").read_text(encoding="utf8")
 REV = "09e972677244e83b437f7c4c903a3b011c831b60"
 SOURCE = f"https://huggingface.co/FudanCVL/RoboEscape/resolve/{REV}/"
 
@@ -63,6 +64,13 @@ class RoboEscapeAdapter:
                 "__SHA256__": r["sha256"],
             }
             template = ROOT / "task-template"
+            reference = ROOT / "solutions" / (r["id"] + ".sh")
+            if not reference.is_file():
+                reference = template / "solution" / "controller.sh"
+            controller = reference.read_text(encoding="utf8").replace(
+                "__LEVEL__", r["id"]
+            )
+            subs["__CONTROLLER_SHA__"] = sha256(controller.encode()).hexdigest()
             for src in sorted(template.rglob("*")):
                 if not src.is_file() or "__pycache__" in src.parts:
                     continue
@@ -73,12 +81,11 @@ class RoboEscapeAdapter:
                 ):
                     raise ValueError(f"Unsafe template destination {out}")
                 out.parent.mkdir(parents=True, exist_ok=True)
-                source = src
-                if src.relative_to(template).as_posix() == "solution/solve.sh":
-                    custom = ROOT / "solutions" / (r["id"] + ".sh")
-                    if custom.is_file():
-                        source = custom
-                text = source.read_text(encoding="utf8")
+                text = src.read_text(encoding="utf8")
+                if out.name == "controller.sh":
+                    text = controller
+                if out.name == "instruction.md":
+                    text += SHELL_GUIDE
                 for key, val in subs.items():
                     text = text.replace(key, val)
                 out.write_bytes(text.encode("utf8"))

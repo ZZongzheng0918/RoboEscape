@@ -9,7 +9,7 @@ Opening the final door alone is not enough to complete a RoboEscape task success
 | `full` | 100 | All 20 levels in each of Basic, Easy, Medium, Hard and Pro |
 | `parity` | 5 | A fixed subset of Basic for a paired comparison of the two harnesses |
 
-The five levels used for comparison are a subset of `full`, rather than additional tasks. All released levels are included exactly once in the full split. The physical reference controller successfully completed all 100 tasks, while the model comparison was conducted on five unique levels.
+The five comparison levels are part of the 100 distinct tasks in `full`. The reference controller completed all 100 tasks and the model comparison covered five Basic levels on the [earlier runtime](https://github.com/harbor-index/adapters/tree/1175978e53e58b2f876899b9ed7ec293da01a44d/src/roboescape). Both results predate the shell interface and verifier changes.
 
 ## What is RoboEscape?
 
@@ -22,7 +22,7 @@ Changes in the physical environment are recorded by the [upstream implementation
 - **Stable inputs.** Each YAML file is validated by the generator against the SHA-256 digest stored in [levels.json](src/roboescape/levels.json). For example, the upstream level `gen-602-0000` maps to `fudancvl/roboescape-gen-602-0000`. The task instruction permits up to 380 robot calls, with the final `finish` included in that budget.
 - **Same observation and action interface.** Observations consist of three RGB views arranged in left, right and wrist order. The robot exposes six tools: `observe`, `base`, `arm`, `gripper`, `wait` and `finish`. An isolated offline shell is also made available by the controller for image analysis. The shell receives observations but cannot access simulator files, model credentials or the verifier.
 - **Paired agent.** The two harnesses share `roboescape-responses@0.1.0`, which calls `gpt-6.2-sol` through the Responses API with medium reasoning effort, a maximum of 4,096 output tokens per response and a single tool call at a time. When a response reports an input token count above 60,000, the controller keeps the 12 most recent complete tool exchanges. Robot requests and shell calls are tracked separately. Because rejected requests are included in the controller's count, that count may exceed the number of actions accepted by the simulator.
-- **Independent grading.** Grading starts by checking the level hash and the verdict returned by the simulator. The verifier stores the binary escape reward in `/logs/verifier/reward.txt` and supplementary metrics in `/logs/verifier/metrics.json`. A verification error is raised if the verdict is missing, conflicting or inconsistent. Completed attempts in which the robot does not escape are assigned a reward of zero.
+- **Independent grading.** The agent runs as `player`. A separate `simulator` account owns the physics session and its private output directory. The root verifier stops remaining player processes, clears stale outputs, and closes the attempt over a local socket. It checks the level digest, action log and verdict before writing the binary reward to `/logs/verifier/reward.txt` and supplementary metrics to `/logs/verifier/metrics.json`. An idle agent receives zero. Missing or inconsistent evidence for a started session raises an error.
 - **Reference solution.** The privileged planner and reference controller operate the robot through its actuators and are not involved in model evaluation runs. The reference check reports only whether the robot escaped.
 
 ## Generated Task Structure
@@ -35,8 +35,12 @@ datasets/roboescape/
     ├── environment/
     │   ├── Dockerfile
     │   ├── docker-compose.yaml
+    │   ├── robot.py
+    │   ├── server.py
     │   └── level/gen-602-0000.yaml
-    ├── solution/solve.sh
+    ├── solution/
+    │   ├── solve.sh
+    │   └── controller.sh
     └── tests/
         ├── test.sh
         └── score.py
@@ -54,6 +58,20 @@ Once the Harbor team has published the dataset, the registry can be used to eval
 harbor run -d fudancvl/roboescape -a oracle -n 1 --max-retries 0
 harbor run -t fudancvl/roboescape-gen-602-0000 -a oracle -n 1 --max-retries 0
 ```
+
+### Standard Harbor agents
+
+Harbor can install dependencies during setup. During execution, the agent uses Harbor's allowlist with no task-specific hosts. The paired controller made its API requests from the host. Live inference with an installed Codex or Claude Code agent has not been verified on this revision.
+
+Each task starts a local robot service. A shell agent can run `robot start` and poll `robot status` until the phase is `ready`. The first `robot observe` can also start the simulator. Startup can take several minutes. Use `robot help` for the motion arguments and limits. For example, after startup, run the following inside the task container.
+
+```bash
+robot observe
+robot wait '{"seconds":0.2}'
+robot finish
+```
+
+Each observation saves a three-view JPEG and state JSON under `observations/`. Keep the final call for `finish`. If the agent exits early, the verifier ends the session. Only an Oracle trial receives the reference controller in `/solution`. The service checks its permissions and SHA-256 before execution, and the verifier checks the controller and the two simulator reports before scoring a reference run.
 
 ### Local evaluation
 
@@ -84,6 +102,8 @@ uv run roboescape --data-dir /path/to/RoboEscape/data \
 The `--output-dir` argument must be supplied, whereas `--split` defaults to `full`. Tasks can be specified through `--task-ids` using upstream IDs, local directory names or namespaced task names. The `--limit N` option selects the first N records from the selection. Only pass `--overwrite` when replacement of generated files is intended. Generation is halted if an input digest has changed.
 
 ## Comparison with Original Benchmark (Parity)
+
+The results below and the 100 reference runs were collected [before the shell interface and scoring isolation update](https://github.com/harbor-index/adapters/tree/1175978e53e58b2f876899b9ed7ec293da01a44d/src/roboescape). The paired controller still sends the original robot prompt and schemas. The shell usage instructions are for agents operating the CLI. All 30 archived attempts, including the pilot, retained their escape and progress scores when rescored with the updated verifier.
 
 Following a separate pilot, each harness evaluated the same five levels in two rounds. Of the ten scored attempts per side, nine resulted in escape under the original harness, compared with seven under Harbor. This gap of 20 percentage points should be taken into account given the small size of the comparison.
 
@@ -127,16 +147,44 @@ bash reproduce.sh harbor r2
 
 For the original arm, [native.py](src/roboescape/native.py) communicates with the upstream `roboescape.serve` process running in a fresh container and obtains the prompt and action budget from the upstream planner. The Harbor arm uses Harbor to load [agent.py](src/roboescape/agent.py) and execute each task's `tests/test.sh`. The two arms share [controller.py](src/roboescape/controller.py). Outputs are organized under `runs/<round>/<side>/`. For analysis, read the original `result.json` and each Harbor trial's `verifier/metrics.json`, including attempts that failed to escape. Restrict the formal analysis to the complete `r1` and `r2` groups. The round-level arrays are stored in [parity_experiment.json](parity_experiment.json).
 
+### Recover an interrupted round
+
+Stop the controller and confirm that no job is still writing to the round. Keep the same checkout, generated tasks, controller settings and `ROBOESCAPE_LEDGER`. Reconcile any outstanding request against the provider's usage records before restarting. If usage is unknown, leave the reservation in place and stop. Never clear the ledger to enable a retry.
+
+For example, [the usage audit](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/blob/9d3d49c87e970de09cfaaf403ccfb729f83d7f73/adapters/roboescape/audit/usage.csv) lists `invalid-2314` with 69 returned usage records. Its interrupted slot was `r1-original-gen-608-0000`, the fourth level. The following example shows how to preserve the first three results with today's directory layout. Use a fresh archive ID for each interruption. Only move a directory after inspecting it and confirming it has no valid result.
+
+```bash
+(
+    set -eu
+    slot=runs/r1/original/gen-608-0000
+    archive=runs/interrupted/invalid-2314
+    mkdir -p runs/interrupted
+    mkdir "$archive"
+    mv "$slot" "$archive/attempt"
+    printf '%s\n' "$slot" > "$archive/replacement-path.txt"
+    bash reproduce.sh original r1 --plan
+)
+```
+
+With the fifth level still unstarted, the offline plan prints only `gen-608-0000` and `gen-605-0000`. It checks the whole round first. It skips completed trials, including zero scores, and stops on partial or conflicting results. A Harbor trial needs a valid reward, no exception and matching verifier metrics. Review the plan and the remaining budget before running **the paid command** `bash reproduce.sh original r1 --resume`. The same flags work for `harbor`. A plain two-argument invocation still requires a new directory.
+
+Keep the archive and its pointer with the audit. If a replacement is interrupted too, record the new archive ID against the same slot. Count only the final valid result for that slot in the paired score and retain usage from every attempt in the cost report.
+
+[Adapter PR](https://github.com/harbor-index/adapters/pull/104) · [Dataset PR](https://github.com/harbor-framework/harbor-datasets/pull/367) · [Parity PR](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/364) · [Historical harness](https://github.com/ZZongzheng0918/RoboEscape/tree/5a90b9b26ae3d3a1977f8da676a9152cf2fe70d1/harbor_parity)
+
 ## Notes & Caveats
 
 - **Trace checks.** When applied to the same 30 completed traces, the two scorers returned identical escape and progress values, including for the 10 pilot attempts. Verification used the action sequence recorded for each individual trace. Independent live executions may nevertheless produce different trajectories. An additional check against 100 released Sol verdicts is not included in the comparison.
+- **Failed attempts.** All 30 completed traces ended in simulator verdicts. That sample cannot establish that every legal sequence will execute successfully. The service reports schema errors to the agent. If the simulator fails during execution and cannot produce a consistent verdict, the trial has no valid reward. Report such attempts separately with the cause and count, including any reproducible input that triggers a failure. An unfinished comparison round does not enter the paired means.
 - **One reference-controller change.** For the Easy level `gen-421-0173`, the upstream controller dropped the star twice during the final descent. [The level-specific solution](src/roboescape/solutions/gen-421-0173.sh) instead releases the aligned piece above the guide once its horizontal error is below 5 mm and its angular error is below 2°, allowing gravity to seat the piece. This modification leaves the original scene, physics and goal check intact. The affected level is not part of the model comparison subset, and the remaining 99 tasks retain the upstream controller. An unrelated early failure caused by missing DejaVu fonts was fixed by installing the required fonts.
 - **Runtime differences.** Experiments were performed on a Linux server equipped with an RTX 3090, using Isaac Sim 5.1.0, Python 3.11 inside the simulator and Harbor 0.28.0. Preinstalled dependencies and assets were mounted in read-only mode. An SSH relay connected the model controller to the server. In contrast, the provided reproduction code executes locally on the Docker host without this additional transport layer. A clean build of the standalone Dockerfile from an empty cache has not yet been validated. The paired evaluation also replaces the paper's vendor-specific harnesses with a shared Responses controller.
 - **Interruptions and cost.** The third round was interrupted after the original arm completed one attempt, so the entire round is excluded. Infrastructure interruptions were recorded separately. Estimated costs for the two scored rounds amount to USD 19.41, while the estimate based on all returned usage, including the pilot and interrupted work, is USD 34.09. No usage data was returned for five requests; a separate reserve of USD 25 was set aside for these calls and is not included in the usage estimate. The local ledger pauses execution when requests remain unsettled and applies an admission threshold of USD 85. It does not impose a spending cap on the provider side.
 
 ## Installation / Prerequisites
 
-The host environment requires Linux, an RTX-capable NVIDIA GPU with a compatible driver, NVIDIA Container Toolkit, Vulkan, Docker with Compose, `uv` and Python 3.12 for the host tools. Per-task resource requests are one GPU, eight CPUs, 32 GiB of memory and 64 GiB of storage. Begin by running a single simulation at a time. Building the image for the first time downloads the pinned upstream source, Isaac Sim packages and external assets. Once running, the simulator has no Internet access.
+The host environment requires Linux, an RTX-capable NVIDIA GPU with a compatible driver, NVIDIA Container Toolkit, Vulkan, Docker with Compose, `uv` and Python 3.12 for the host tools. Use Docker's private PID namespace for each task. Per-task resource requests are one GPU, eight CPUs, 32 GiB of memory and 64 GiB of storage. Begin by running a single simulation at a time. Building the image for the first time downloads the pinned upstream source, Isaac Sim packages and external assets.
+
+The cached simulator environment used Python 3.11.15, Isaac Sim 5.1.0.0, jsonschema 4.26.0, PyYAML 6.0.2 and huggingface_hub 0.36.2. The generated Dockerfile uses Python 3.11.16 and pins the three supporting packages to those versions. A fresh build still depends on the availability of the upstream assets.
 
 Consult the [Isaac Sim 5.1 installation and license requirements](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/install_python.html) before proceeding. Set `OMNI_KIT_ACCEPT_EULA=YES` in the launch environment only after accepting the relevant terms. For consistency with the experiment, install the corresponding Harbor version and ensure that its CLI is on your PATH.
 

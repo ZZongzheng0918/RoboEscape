@@ -37,10 +37,16 @@
         ]
       }
     ],
-    "notes": "Five Basic tasks selected by ascending SHA-256 of the release-relative YAML path. Both sides used the same host Responses controller and offline shell with three RGB views and upstream robot budgets. Protocol hashes and official action logs were cross-checked. Pilot and interrupted trials excluded. The subset does not estimate performance across all 100 levels.",
-    "original_parity_repo": null,
-    "adapter_pr": null,
-    "dataset_pr": null,
-    "parity_pr": null
+    "notes": "The recorded scores predate the robot CLI and verifier changes. Historical adapter snapshot 1175978e53e58b2f876899b9ed7ec293da01a44d and reproduction snapshot 5a90b9b26ae3d3a1977f8da676a9152cf2fe70d1 document that evaluation. Five Basic tasks selected by ascending SHA-256 of the release-relative YAML path. Both sides used the same host Responses controller and offline shell with three RGB views and upstream robot budgets. Protocol hashes and official action logs were cross-checked. Pilot and interrupted trials excluded. The subset does not estimate performance across all 100 levels.",
+    "original_parity_repo": "https://github.com/ZZongzheng0918/RoboEscape/tree/5a90b9b26ae3d3a1977f8da676a9152cf2fe70d1/harbor_parity",
+    "adapter_pr": [
+      "https://github.com/harbor-index/adapters/pull/104"
+    ],
+    "dataset_pr": [
+      "https://github.com/harbor-framework/harbor-datasets/pull/367"
+    ],
+    "parity_pr": [
+      "https://huggingface.co/datasets/harborframework/parity-experiments/discussions/364"
+    ]
   }
 ]

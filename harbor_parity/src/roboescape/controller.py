@@ -1,4 +1,4 @@
-"""GPT-6.2 Sol controller for the native and Harbor robot HTTP interfaces.
+"""GPT-6.2 Sol controller for the native and Harbor robot interfaces.
 
 The public motor tools and robot instructions in tools.json are derived from
 FudanCVL/RoboEscape (Apache-2.0), revision 3dd809206a3cfd6d7e3f17fd32c1028b47d52246.

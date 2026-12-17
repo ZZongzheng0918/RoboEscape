@@ -15,7 +15,7 @@
           "antigravity"
         ],
         "adaptable": true,
-        "notes": "FudanCVL/RoboEscape release 09e972677244e83b437f7c4c903a3b011c831b60. Each of five difficulty tiers contains 20 levels."
+        "notes": "FudanCVL/RoboEscape release 09e972677244e83b437f7c4c903a3b011c831b60. Each of five difficulty tiers contains 20 levels. The supported agents are upstream harness names. We did not run those CLIs in the paired experiment and have no measured CLI versions to report."
       }
     ],
     "harbor_adapter": [
@@ -24,7 +24,7 @@
         "adapted_benchmark_size": 100,
         "parity_benchmark_size": 5,
         "parity_sampling_rate": 0.05,
-        "registry_benchmark_size": 0,
+        "registry_benchmark_size": null,
         "added_agents": [
           "roboescape-responses@0.1.0"
         ],
