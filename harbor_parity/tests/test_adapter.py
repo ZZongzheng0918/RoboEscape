@@ -1,6 +1,7 @@
 """Run with python -m unittest discover -s tests in the adapter environment."""
 
 import asyncio
+import errno
 import hashlib
 import json
 import os
@@ -179,6 +180,59 @@ class AdapterTests(unittest.TestCase):
             self.assertRaises(TimeoutError),
         ):
             read(client, timeout=10)
+
+    def test_old_kernel_reaps_only_the_player(self):
+        analysis = types.SimpleNamespace(
+            progress=None, solve=None, load_atoms=None, load_level=None, ATOMS=None
+        )
+        with patch.dict(sys.modules, {"scripts.analyze": analysis}):
+            stop = self.load_template("tests/score.py")["stop_player"]
+        processes = []
+        for pid, uid, owner in [
+            (21, 61001, 61001),
+            (22, 61002, 61002),
+            (23, 61001, 61002),
+        ]:
+            proc = Mock()
+            proc.name = str(pid)
+            proc.stat.return_value.st_uid = owner
+            proc.status = f"Uid:\t{uid}\nState:\tS (sleeping)\n"
+            proc.__truediv__ = Mock(return_value=Mock())
+            proc.__truediv__.return_value.read_text.return_value = proc.status
+            processes.append(proc)
+        with (
+            patch("os.geteuid", return_value=0, create=True),
+            patch.object(Path, "glob", side_effect=[processes, []]),
+            patch(
+                "os.pidfd_open",
+                side_effect=OSError(errno.ENOSYS, "unsupported"),
+                create=True,
+            ),
+            patch("signal.pidfd_send_signal", create=True) as send,
+            patch("signal.SIGKILL", 9, create=True),
+            patch("os.kill") as kill,
+        ):
+            stop(61001)
+        kill.assert_called_once_with(21, 9)
+        send.assert_not_called()
+
+    def test_pidfd_errors_other_than_enosys_propagate(self):
+        analysis = types.SimpleNamespace(
+            progress=None, solve=None, load_atoms=None, load_level=None, ATOMS=None
+        )
+        with patch.dict(sys.modules, {"scripts.analyze": analysis}):
+            open_fd = self.load_template("tests/score.py")["open_player_pidfd"]
+        with (
+            patch("signal.pidfd_send_signal", create=True),
+            patch("os.pidfd_open", create=True) as pidfd,
+        ):
+            pidfd.return_value = 7
+            self.assertEqual(open_fd(21), 7)
+            for code in (errno.EPERM, errno.EMFILE, errno.ESRCH):
+                with self.subTest(code=code), self.assertRaises(OSError) as caught:
+                    pidfd.side_effect = OSError(code, "pidfd error")
+                    open_fd(21)
+                self.assertEqual(caught.exception.errno, code)
 
     def test_verifier_discards_stale_files(self):
         analysis = types.SimpleNamespace(
