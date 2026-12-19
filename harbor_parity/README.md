@@ -9,7 +9,7 @@ Opening the final door alone is not enough to complete a RoboEscape task success
 | `full` | 100 | All 20 levels in each of Basic, Easy, Medium, Hard and Pro |
 | `parity` | 5 | A fixed subset of Basic for a paired comparison of the two harnesses |
 
-The five comparison levels are part of the 100 distinct tasks in `full`. The reference controller completed all 100 tasks and the model comparison covered five Basic levels on the [earlier runtime](https://github.com/harbor-index/adapters/tree/1175978e53e58b2f876899b9ed7ec293da01a44d/src/roboescape). Both results predate the shell interface and verifier changes.
+The five comparison levels belong to the 100 tasks in `full`. The [live comparison](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a) ran on the updated verifier and shell interface. The [100 successful Oracle trials](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/9d3d49c87e970de09cfaaf403ccfb729f83d7f73/adapters/roboescape/oracle) used the earlier runtime. After the interface change, [three representative Oracle checks](https://github.com/harbor-index/adapters/pull/104) covered Basic, Easy and Medium, including the revised star insertion.
 
 ## What is RoboEscape?
 
@@ -61,7 +61,7 @@ harbor run -t fudancvl/roboescape-gen-602-0000 -a oracle -n 1 --max-retries 0
 
 ### Standard Harbor agents
 
-Harbor can install dependencies during setup. During execution, the agent uses Harbor's allowlist with no task-specific hosts. The paired controller made its API requests from the host. Live inference with an installed Codex or Claude Code agent has not been verified on this revision.
+Harbor can install dependencies during setup. During execution, the task adds no hosts to Harbor’s inference allowlist. In a separate [installed-agent check](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/blob/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a/installed-agent.md), Harbor 0.28.0 ran Codex CLI 0.177.3 with GPT-6.2 Sol on `gen-602-0000`. The short test instruction asked for an observation, image inspection, one small motion and termination. Codex opened the three-view JPEG, moved the base and finished. The physics verifier returned a valid reward of 0 and progress of 0.25. This check used cached CLI files and matching helpers. The first attempt lacked a helper and stayed idle. Neither attempt enters the parity table. Claude Code was checked only at setup.
 
 Each task starts a local robot service. A shell agent can run `robot start` and poll `robot status` until the phase is `ready`. The first `robot observe` can also start the simulator. Startup can take several minutes. Use `robot help` for the motion arguments and limits. For example, after startup, run the following inside the task container.
 
@@ -103,14 +103,14 @@ The `--output-dir` argument must be supplied, whereas `--split` defaults to `ful
 
 ## Comparison with Original Benchmark (Parity)
 
-The results below and the 100 reference runs were collected [before the shell interface and scoring isolation update](https://github.com/harbor-index/adapters/tree/1175978e53e58b2f876899b9ed7ec293da01a44d/src/roboescape). The paired controller still sends the original robot prompt and schemas. The shell usage instructions are for agents operating the CLI. All 30 archived attempts, including the pilot, retained their escape and progress scores when rescored with the updated verifier.
+On 18 December 2026 (UTC), the [tested adapter](https://github.com/harbor-index/adapters/tree/6ad901ac114436f24cc0cdc3890d9e0f32bfddc3/src/roboescape) and [generated tasks](https://github.com/harbor-framework/harbor-datasets/tree/5b6ae7403cfc3076dc75f39b7d0fe7727b151c01/datasets/roboescape) were evaluated in Isaac Sim on the same five Basic levels as the [earlier comparison](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/9d3d49c87e970de09cfaaf403ccfb729f83d7f73/adapters/roboescape). This table uses only the [new live runs](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a). Both arms use the same robot prompt, tool definitions and controller. The CLI instructions apply to shell agents.
 
-Following a separate pilot, each harness evaluated the same five levels in two rounds. Of the ten scored attempts per side, nine resulted in escape under the original harness, compared with seven under Harbor. This gap of 20 percentage points should be taken into account given the small size of the comparison.
+The original harness escaped in 8 of 10 attempts and Harbor in 7 of 10. The two arms agreed on 9 of the 10 paired outcomes. In round 2 on `gen-631-0000`, the [original run](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a/original_parity/trial2/gen-631-0000) reached the goal in 81 robot calls. The [Harbor run](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a/harbor_parity/trial2/gen-631-0000) finished after 33 calls without reaching it. Neither robot tipped. Both verdicts count.
 
 | Agent | Model | Metric | Runs per side | Levels per run | Original, mean ± SEM | Harbor, mean ± SEM |
 |---|---|---|---:|---:|---:|---:|
-| roboescape-responses@0.1.0 | gpt-6.2-sol | Escape rate | 2 | 5 | 90.00% ± 10.00% | 70.00% ± 10.00% |
-| roboescape-responses@0.1.0 | gpt-6.2-sol | Mean progress | 2 | 5 | 90.00% ± 10.00% | 70.00% ± 10.00% |
+| roboescape-responses@0.1.0 | gpt-6.2-sol | Escape rate | 2 | 5 | 80.00% ± 0.00% | 70.00% ± 10.00% |
+| roboescape-responses@0.1.0 | gpt-6.2-sol | Mean progress | 2 | 5 | 80.00% ± 0.00% | 70.00% ± 10.00% |
 
 To construct the subset, the UTF-8 release-relative paths of the Basic levels (e.g., `levels/basic/gen-602-0000.yaml`) are sorted in ascending order by their SHA-256 hashes, and the first five are selected. The outcomes of the paired attempts are listed below in **original / Harbor** order.
 
@@ -118,13 +118,17 @@ To construct the subset, the UTF-8 release-relative paths of the Basic levels (e
 |---|---:|---|---|
 | `gen-602-0000` | 380 | pass / pass | pass / pass |
 | `gen-631-0000` | 380 | pass / pass | pass / fail |
-| `gen-632-0000` | 480 | pass / pass | pass / pass |
-| `gen-608-0000` | 380 | pass / fail | pass / pass |
-| `gen-605-0000` | 380 | pass / fail | fail / pass |
+| `gen-632-0000` | 480 | pass / pass | fail / fail |
+| `gen-608-0000` | 380 | pass / pass | pass / pass |
+| `gen-605-0000` | 380 | fail / fail | pass / pass |
 
-Across the two rounds, the original harness achieved mean scores of 100% and 80%, respectively, compared with 60% and 80% for Harbor. The observed ranges overlap only at their shared endpoint of 80%, which satisfies the [Harbor range criterion](https://github.com/harbor-index/adapters/blob/main/docs/adapters.mdx#matching-criterion). Of the four discordant pairs, three favored the original harness and one favored Harbor. The relative outcome for `gen-605-0000` was reversed in the second round. With only two runs per side, variability remains poorly characterized. The comparison neither establishes equivalence nor provides an estimate of performance on the remaining difficulty tiers.
+The original round means were 80% and 80%. Harbor scored 80% and 60%. The observed ranges touch only at 80% for each metric, satisfying the [inclusive range criterion](https://github.com/harbor-index/adapters/blob/main/docs/adapters.mdx#matching-criterion). With two rounds on five Basic levels, this gives limited information about variability and the other four tiers.
 
-Each metric is averaged over the five tasks within a round. The reported value is the mean of the two round scores, with the standard error computed as their sample standard deviation divided by √2. [Upstream progress](https://github.com/FudanCVL/RoboEscape/blob/3dd809206a3cfd6d7e3f17fd32c1028b47d52246/scripts/analyze.py) assigns 1 to a solved task and 0 to an unreachable goal. In other cases, it represents the fraction of the initial shortest plan saved by the final state, clipped at zero. Both metric rows coincide here because all four failures in the formal runs had zero progress.
+Each metric is averaged over the five tasks within a round. The reported value is the mean of the two round scores, with the standard error computed as their sample standard deviation divided by √2. [Upstream progress](https://github.com/FudanCVL/RoboEscape/blob/3dd809206a3cfd6d7e3f17fd32c1028b47d52246/scripts/analyze.py) assigns 1 to a solved task and 0 to an unreachable goal. In other cases, it represents the fraction of the initial shortest plan saved by the final state, clipped at zero. Both metric rows coincide here because all five unsuccessful episodes in the formal runs had zero progress.
+
+[Transport files and offline checks](transport/README.md) document the workstation relay used in the live comparison. The [interruption supplement](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/21e6fddfb7bdcf6c3d30d8dbe0327c55774e5678/adapters/roboescape/live-6ad901a/interrupted) includes all eight partial traces. Including both provisional scores in place of the completed replacements would eliminate overlap. The formal comparison retains the rule that an agent exception excludes a trial.
+
+The live runs precede the player-UID cleanup change in this checkout. To verify the original recorded scorer hashes, follow the pinned task link above.
 
 ### Reproduce the two arms
 
@@ -134,7 +138,7 @@ Reproduction uses [the pinned source](https://github.com/FudanCVL/RoboEscape/tre
 bash reproduce.sh prepare
 ```
 
-The commands that follow **make paid API requests**. Provide `OPENAI_API_KEY` securely and exclusively on the controller host. The pilot and both evaluation arms should share a persistent SQLite database at the path specified by `ROBOESCAPE_LEDGER`, which defaults to `~/.roboescape-sol.sqlite3`. Only one controller should run at any given time.
+The commands below **make paid API requests**. Provide `OPENAI_API_KEY` only on the controller host. Both arms should share a persistent SQLite database at `ROBOESCAPE_LEDGER`, which defaults to `~/.roboescape-sol.sqlite3`. Run one controller at a time. The two pilot commands are optional and excluded from the scores. The live rerun used only r1 and r2.
 
 ```bash
 bash reproduce.sh original pilot
@@ -170,15 +174,15 @@ With the fifth level still unstarted, the offline plan prints only `gen-608-0000
 
 Keep the archive and its pointer with the audit. If a replacement is interrupted too, record the new archive ID against the same slot. Count only the final valid result for that slot in the paired score and retain usage from every attempt in the cost report.
 
-[Adapter PR](https://github.com/harbor-index/adapters/pull/104) · [Dataset PR](https://github.com/harbor-framework/harbor-datasets/pull/367) · [Parity PR](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/364) · [Historical harness](https://github.com/ZZongzheng0918/RoboEscape/tree/5a90b9b26ae3d3a1977f8da676a9152cf2fe70d1/harbor_parity)
+[Adapter PR](https://github.com/harbor-index/adapters/pull/104) · [Dataset PR](https://github.com/harbor-framework/harbor-datasets/pull/367) · [Parity PR](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/364) · [Historical harness](https://github.com/ZZongzheng0918/RoboEscape/tree/5a90b9b26ae3d3a1977f8da676a9152cf2fe70d1/harbor_parity) · [Current reproduction harness](https://github.com/ZZongzheng0918/RoboEscape/tree/1e6e90a1ca69600d5ff7fc653eb49051ef3928c2/harbor_parity)
 
 ## Notes & Caveats
 
-- **Trace checks.** When applied to the same 30 completed traces, the two scorers returned identical escape and progress values, including for the 10 pilot attempts. Verification used the action sequence recorded for each individual trace. Independent live executions may nevertheless produce different trajectories. An additional check against 100 released Sol verdicts is not included in the comparison.
-- **Failed attempts.** All 30 completed traces ended in simulator verdicts. That sample cannot establish that every legal sequence will execute successfully. The service reports schema errors to the agent. If the simulator fails during execution and cannot produce a consistent verdict, the trial has no valid reward. Report such attempts separately with the cause and count, including any reproducible input that triggers a failure. An unfinished comparison round does not enter the paired means.
+- **Trace checks.** The [published records](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a) include the protocol, filtered traces and simulator verdicts. All 2,496 executed robot calls matched the recorded action order and arguments. Six rejected requests were excluded from executed calls. [Both scoring routes](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/blob/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a/cross-score-final.csv) agreed on escape and progress for every one of the 20 trajectories. Both use the upstream progress function. From the downloaded snapshot, run `python verify.py` to check digests and round statistics, then `python rescore.py /path/to/RoboEscape /path/to/harbor-datasets/datasets/roboescape` with trusted pinned checkouts to recompute the scores offline.
+- **Failed attempts.** Eight [interrupted episodes](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/blob/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a/audit/interruptions.json) are outside the means. Six ended during transport or usage collection and two received API server errors. Two had provisional verifier scores after agent exceptions. Each affected slot was restarted separately, preserving all completed scores including zeroes. A separate SSH handshake failed before a task or request started.
 - **One reference-controller change.** For the Easy level `gen-421-0173`, the upstream controller dropped the star twice during the final descent. [The level-specific solution](src/roboescape/solutions/gen-421-0173.sh) instead releases the aligned piece above the guide once its horizontal error is below 5 mm and its angular error is below 2°, allowing gravity to seat the piece. This modification leaves the original scene, physics and goal check intact. The affected level is not part of the model comparison subset, and the remaining 99 tasks retain the upstream controller. An unrelated early failure caused by missing DejaVu fonts was fixed by installing the required fonts.
-- **Runtime differences.** Experiments were performed on a Linux server equipped with an RTX 3090, using Isaac Sim 5.1.0, Python 3.11 inside the simulator and Harbor 0.28.0. Preinstalled dependencies and assets were mounted in read-only mode. An SSH relay connected the model controller to the server. In contrast, the provided reproduction code executes locally on the Docker host without this additional transport layer. A clean build of the standalone Dockerfile from an empty cache has not yet been validated. The paired evaluation also replaces the paper's vendor-specific harnesses with a shared Responses controller.
-- **Interruptions and cost.** The third round was interrupted after the original arm completed one attempt, so the entire round is excluded. Infrastructure interruptions were recorded separately. Estimated costs for the two scored rounds amount to USD 19.41, while the estimate based on all returned usage, including the pilot and interrupted work, is USD 34.09. No usage data was returned for five requests; a separate reserve of USD 25 was set aside for these calls and is not included in the usage estimate. The local ledger pauses execution when requests remain unsettled and applies an admission threshold of USD 85. It does not impose a spending cap on the provider side.
+- **Runtime differences.** The rerun used an RTX 3090, Isaac Sim 5.1.0, Python 3.11 in the simulator, Harbor 0.28.0 and read-only mounts for cached dependencies and assets. An SSH relay carried model requests. Both arms used HTTPS for the first two pairs and WebSocket for subsequent pairs, with storage disabled and exact-prefix checks before continuation. Image context compression used service defaults and may vary across transports. The reproduction script runs on the Docker host without the relay. A clean build from an empty cache remains unverified.
+- **Cost.** [Returned usage](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/blob/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a/audit/usage.csv) for the live rerun totals an estimated USD 22.76, including USD 20.67 for the 20 scored episodes, USD 1.99 for interrupted attempts and USD 0.10 for both installed-agent checks. Earlier experiments account for USD 34.09. The cumulative estimate of USD 56.86 uses unrounded amounts and excludes 12 requests with unknown cost across both revisions, seven from this rerun. The reproduction ledger is a local safeguard. It does not limit provider billing.
 
 ## Installation / Prerequisites
 

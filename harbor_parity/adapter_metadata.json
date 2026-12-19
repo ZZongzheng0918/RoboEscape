@@ -15,7 +15,7 @@
           "antigravity"
         ],
         "adaptable": true,
-        "notes": "FudanCVL/RoboEscape release 09e972677244e83b437f7c4c903a3b011c831b60. Each of five difficulty tiers contains 20 levels. The supported agents are upstream harness names. We did not run those CLIs in the paired experiment and have no measured CLI versions to report."
+        "notes": "FudanCVL/RoboEscape release 09e972677244e83b437f7c4c903a3b011c831b60. Each of five difficulty tiers contains 20 levels. The supported agents are upstream harness names. Both parity arms used the shared Responses controller. A separate Harbor integration check used Codex CLI 0.177.3."
       }
     ],
     "harbor_adapter": [
@@ -34,8 +34,8 @@
         "parity_unmatching_agents": [
           "None"
         ],
-        "parity_costs": "$34.09",
-        "notes": "Two paired rounds on five Basic levels selected by ascending SHA-256 of release-relative YAML paths. No multiroom parity claim. The pilot, interrupted attempts and incomplete third round are excluded from scores. Cost estimates include all returned model usage, including excluded attempts. Five interrupted requests had no usage response and are excluded from this estimate. The two completed rounds alone cost an estimated $19.41. No published score is counted as an independent trial. The reference controller for gen-421-0173 releases the aligned star above the pocket to prevent slippage. This Easy level is outside the parity subset. The upstream simulator and goal check are unchanged."
+        "parity_costs": "$56.86",
+        "notes": "Two paired rounds on five Basic levels selected by ascending SHA-256 of release-relative YAML paths. Estimated cost covers all returned usage across both revisions. The earlier experiments cost USD 34.09. The new evaluation cost USD 22.76, including USD 20.67 for scored trials, USD 1.99 for interruptions and USD 0.10 for installed-agent checks. Twelve requests lack usage across both revisions. Costs exclude those requests. Only the 20 current completed episodes enter the metrics. The reference controller for gen-421-0173 releases the aligned star above the pocket to prevent slippage. This Easy level is outside the parity subset. The upstream simulator and goal check are unchanged."
       }
     ]
   }

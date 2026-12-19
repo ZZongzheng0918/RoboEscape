@@ -1,0 +1,15 @@
+# Transport for the December 18 live rerun
+
+The WebSocket client ran **on the controller workstation**. The default [budget client](../src/roboescape/budget.py) still constructs an HTTPS POST to the Responses endpoint. The experiment used a separate transport for both arms. The first two level pairs in round 1 used HTTPS upstream. From `rb18p03c` onward, the relay used WebSocket for the remaining 16 completed episodes. The separate installed Codex check used a different path.
+
+1. [private_http18.py](private_http18.py) intercepted just the budget module's Responses POST on the simulation host. It sent the request into a private Unix socket forwarded over SSH. The simulator used a single-episode placeholder token. The provider credential stayed on the workstation.
+2. [relay.py](relay.py) accepted the forwarded POST on loopback, checked the route, token and model settings, and called `Session.roundtrip`. It returned the completed response as JSON to the unchanged controller.
+3. [ws18.py](ws18.py) opened the connection through [wsprobe18.py](wsprobe18.py), sent a `response.create` event with storage disabled and consumed provider events. A continuation only used a previous response when the serialized history prefix matched. After a reconnect or a history change, the relay sent the full current input. A failed send or missing terminal response blocked the episode and left the local request reservation outstanding.
+
+The client shim, WebSocket session and continuation test are the original experiment files. The provider opener now accepts a configurable loopback proxy port via `ROBOESCAPE_LOCAL_PROXY_PORT`. The handler was extracted from the experiment controller. Its context manager accepts the credential, tunnel token, ledger and deadline as arguments. This archive omits the machine-specific SSH launcher, credential lookup, unrelated Codex setup path and private ledger state. The original private launcher used a different spending threshold. The reproduction harness defaults to direct HTTPS. No relay is enabled by importing the adapter.
+
+## Offline checks
+
+Use Python 3.12 and `websockets==17.4`. From this directory run `python -B test_offline.py`. It replays 320 synthetic turns, then exercises the handler over loopback with a mocked provider, including bad credentials, a missing terminal response and the stop condition. It needs no GPU, provider credentials or external connection. The mock checks request reconstruction, not equivalence of provider-side image compression across transports.
+
+The [live records](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/dfed25aab6ac3cb6bcf8a3039706b2909eb9a239/adapters/roboescape/live-6ad901a) and [eight interrupted traces](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/21e6fddfb7bdcf6c3d30d8dbe0327c55774e5678/adapters/roboescape/live-6ad901a/interrupted) are separate. The live runs used [the tested task implementation](https://github.com/harbor-index/adapters/tree/6ad901ac114436f24cc0cdc3890d9e0f32bfddc3/src/roboescape) before the subsequent fallback cleanup change.

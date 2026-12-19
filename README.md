@@ -123,7 +123,7 @@ released under CC BY 4.0. Third-party assets keep their own licenses:
 
 ## Reproducing the Harbor comparison
 
-This branch contains the revised robot CLI, verifier and [recovery instructions](harbor_parity/README.md#recover-an-interrupted-round). The archived GPU report and paired scores refer to the [earlier harness](https://github.com/ZZongzheng0918/RoboEscape/tree/5a90b9b26ae3d3a1977f8da676a9152cf2fe70d1/harbor_parity). See [adapter PR #104](https://github.com/harbor-index/adapters/pull/104) for the scope of the follow-up checks.
+The [December rerun](harbor_parity/README.md#comparison-with-original-benchmark-parity) used the shared controller on five Basic levels. The [WebSocket relay and offline checks](harbor_parity/transport/README.md) document the transport used after the first two pairs. The [eight interrupted traces](https://huggingface.co/datasets/Zzz0918/roboescape-parity-experiments/tree/21e6fddfb7bdcf6c3d30d8dbe0327c55774e5678/adapters/roboescape/live-6ad901a/interrupted) are outside the scores. The full 100-level Oracle report in this fork remains historical. See [adapter PR #104](https://github.com/harbor-index/adapters/pull/104) for subsequent runtime checks.
 
 This fork adds [the comparison harness](harbor_parity/README.md) to upstream revision `3dd809206a3cfd6d7e3f17fd32c1028b47d52246`. The simulator, released levels and native scorer remain upstream code. The host controller uses the Responses API on both sides. It calls the native robot service directly for the original arm and uses Harbor 0.28.0 for the adapter arm.
 

@@ -188,15 +188,18 @@ class AdapterTests(unittest.TestCase):
         with patch.dict(sys.modules, {"scripts.analyze": analysis}):
             stop = self.load_template("tests/score.py")["stop_player"]
         processes = []
-        for pid, uid, owner in [
-            (21, 61001, 61001),
-            (22, 61002, 61002),
-            (23, 61001, 61002),
+        for pid, uid, owner, state in [
+            (21, 61001, 61001, "S"),
+            (22, 61002, 61002, "S"),
+            (23, 61001, 0, "S"),
+            (24, 61001, 0, "Z"),
+            (25, 61002, 61001, "S"),
+            (26, 0, 0, "S"),
         ]:
             proc = Mock()
             proc.name = str(pid)
             proc.stat.return_value.st_uid = owner
-            proc.status = f"Uid:\t{uid}\nState:\tS (sleeping)\n"
+            proc.status = f"Uid:\t{uid}\t{uid}\t{uid}\t{uid}\nState:\t{state}\n"
             proc.__truediv__ = Mock(return_value=Mock())
             proc.__truediv__.return_value.read_text.return_value = proc.status
             processes.append(proc)
@@ -211,10 +214,42 @@ class AdapterTests(unittest.TestCase):
             patch("signal.pidfd_send_signal", create=True) as send,
             patch("signal.SIGKILL", 9, create=True),
             patch("os.kill") as kill,
+            patch("subprocess.run") as invoke,
         ):
             stop(61001)
-        kill.assert_called_once_with(21, 9)
+        invoke.assert_called_once()
+        self.assertEqual(invoke.call_args.args[0][5:], ["21", "23"])
+        options = invoke.call_args.kwargs
+        self.assertEqual((options["user"], options["group"]), (61001, 61001))
+        self.assertEqual(options["extra_groups"], [])
+        self.assertEqual(options["env"], {})
+        self.assertGreater(options["timeout"], 0)
+        kill.assert_not_called()
         send.assert_not_called()
+
+    def test_legacy_sender_rejects_privileged_and_group_targets(self):
+        analysis = types.SimpleNamespace(
+            progress=None, solve=None, load_atoms=None, load_level=None, ATOMS=None
+        )
+        with patch.dict(sys.modules, {"scripts.analyze": analysis}):
+            send = self.load_template("tests/score.py")["signal_legacy_players"]
+        with patch("subprocess.run") as invoke:
+            for uid, pid in [(0, 21), (61001, -5), (61001, 0), (61001, 1)]:
+                with self.subTest(uid=uid, pid=pid), self.assertRaises(ValueError):
+                    send(uid, [pid], 2)
+            invoke.assert_not_called()
+
+    def test_legacy_sender_failure_prevents_verification(self):
+        analysis = types.SimpleNamespace(
+            progress=None, solve=None, load_atoms=None, load_level=None, ATOMS=None
+        )
+        with patch.dict(sys.modules, {"scripts.analyze": analysis}):
+            send = self.load_template("tests/score.py")["signal_legacy_players"]
+        with (
+            patch("subprocess.run", side_effect=PermissionError),
+            self.assertRaises(PermissionError),
+        ):
+            send(61001, [21], 2)
 
     def test_pidfd_errors_other_than_enosys_propagate(self):
         analysis = types.SimpleNamespace(
